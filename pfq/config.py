@@ -34,7 +34,7 @@ FIELDS: dict[str, dict] = {
     },
     "target": {
         "label": "Target",
-        "kind": "target",  # lifecycle modal (piece 2); WhenModal for now
+        "kind": "target",  # TargetModal: estimated_closing_date, close / reopen
         "attr": None,
     },
 }

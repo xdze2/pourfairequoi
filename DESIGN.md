@@ -71,6 +71,7 @@ how:
 
 - `node_id` — a 6-character random prefix (e.g. `KLOP45`), used for link resolution.
 - `target_node` — stores the full stem (`KLOP45_get_the_case`); the slug is cosmetic and may go stale on rename.
+- Unknown keys are preserved on save (`save_node_fields` / `save_vault` only rewrite the fields they own).
 
 ---
 
@@ -78,16 +79,12 @@ how:
 
 ### Columns
 
-| Column | Content | Editable |
+| Column (key) | Content | `e` opens |
 |--------|---------|----------|
-| status | `▸ active` / `· forgotten` / `! overdue` / `✓ done` / `✗ discarded` | `e` |
-| description | tree + node title | `e` |
-| when | target close date — `→` weeks · `⇒` months · `☽` years · `☀` | `e` |
-| update | `↻ next check-in` date | `e` |
-
-- `e` on **status** toggles open/closed (with a `done`/`discarded` choice on close).
-- `e` on **when** edits `estimated_closing_date`.
-- `e` on **update** edits `opened_at` + check period.
+| pulse (`pulse`) | `!!! 3d` overdue · `! 2w` forgotten (no closing since last check-in) · `↻ <date>` next check-in | `UpdateModal`: `opened_at` + `update_period` |
+| description (`desc`) | tree connectors + bullet + node title, `← other parents` | `EditModal` (text) |
+| when (`target`) | open: target date with horizon glyph — `→` < 2 weeks · `⇒` < 2 months · `☽` < 1 year · `☀` beyond. Closed: `✓`/`✗` + closed date + `(duration)` + `· was <target>` if late | `TargetModal`: target date, close as done/discarded, reopen, fix `closed_at` |
+| mood (`comment`) | first line of `comment` | `EditModal` (text) |
 
 ### Views
 
@@ -112,15 +109,19 @@ how:
 |-----|--------|
 | `h` | Home |
 | `Esc` | Back |
-| `q` | Quit |
+| `q` | Quit (offers a git sync first when the vault has a remote) |
 | `Enter` | Open node |
 | `e` | Edit focused cell |
-| `a` | Add child node (Tab to toggle close-immediately) |
-| `z` | Link to parent (search or create) |
-| `d` | Delete / unlink (multi-choice modal) |
+| `a` | Append a node — child or sibling, with a "close immediately" toggle (Tab / Space) |
+| `z` | Link to a parent or child (Tab toggles direction; search or create) |
+| `d` | Delete / unlink (multi-choice modal: unlink, node, node + unanchored, subtree) |
 | `Shift+↑` / `Shift+↓` | Reorder children |
+| `Shift+→` / `Shift+←` | Indent (under sibling above) / outdent (to grandparent) |
 | `s` | Search / jump to node |
 | `y` | Copy view to clipboard |
+| `F1` | Help |
+| `F2` | Toggle AI companion panel (placeholder) |
+| `F5` | Git sync (pull + commit + push) |
 
 ### Date input
 
@@ -129,15 +130,19 @@ The date parser accepts:
 | Input | Meaning |
 |-------|---------|
 | `2026-06-01` | ISO date |
+| `12-04-2026`, `12-04` | DD-MM-YYYY, DD-MM (closest occurrence) |
 | `today`, `tomorrow`, `yesterday` | named |
 | `3d`, `2w`, `2wk`, `1m`, `1mo`, `1y` | relative future |
 | `in 3d`, `in 2w` | explicit future |
 | `3d ago`, `2w ago`, `1m ago` | relative past |
-| `fri`, `wed` | next occurrence of weekday |
-| `fri 18`, `thu 30` | nearest matching weekday + day |
-| `may 14`, `jun 21` | nearest matching month + day |
-| `jun.`, `apr.` | first of that month (future-preferring) |
+| `+2d`, `-3w` | signed relative |
+| `fri`, `wed` | closest occurrence of weekday |
+| `fri 18`, `thu 30` | closest matching weekday + day |
+| `may 14`, `jun 21` | closest matching month + day |
+| `jun.`, `apr.` | closest first of that month |
 | `jun. 2027` | first of month, specific year |
+
+"Closest" means nearest to today, past or future; ties go to the future.
 
 Live feedback shows the parsed ISO date in green, or `? unrecognised` in red.
 
@@ -151,13 +156,13 @@ Three-layer separation: **model → view → render**. The renderer never touche
 |------|------|
 | `pfq/model.py` | `Node` dataclass, `NodeGraph` (graph traversal), `compute_lifecycle()` |
 | `pfq/disk_io.py` | File I/O: `load_vault`, `save_vault`, `create_node`, `delete_node_file`, `save_node_fields` |
-| `pfq/config.py` | `FIELDS`, status styles, status glyphs, status vocabularies |
+| `pfq/config.py` | `FIELDS` (editable columns), `INFERRED_STATE_STYLES` (colors), `STATUS_GLYPHS` |
 | `pfq/dates.py` | `format_date()`, `parse_date()` — logarithmic-precision date display |
+| `pfq/sync.py` | Git sync helpers: pull on open, commit + push on F5 / quit |
 | `pfq/view.py` | `ViewRow` dataclass, `build_node_view()`, `build_home_view()` |
 | `pfq/render.py` | `render_to_table()`, `render_to_text()`, Rich text helpers |
-| `pfq/modals.py` | All modal screens (create, delete, link, status, edit) |
-| `pfq/note_panel.py` | `NotePanel` — floating card showing the cursor node's note |
-| `pfq/companion.py` | `CompanionPanel` — HAL-style inner-voice widget |
+| `pfq/modals.py` | All modal screens: help, create, delete, node picker (link / jump), target, update, sync, edit |
+| `pfq/companion.py` | `CompanionPanel` — HAL-style inner-voice widget (placeholder) |
 | `pfq/app.py` | `PfqApp` — navigation, actions, lifecycle only |
 | `pfq/__main__.py` | Click CLI entry point |
 
@@ -173,15 +178,17 @@ graph.get_parents_tree(node_id, max_depth=2)    # -> List[(Node, int)]   (revers
 graph.get_childrens_tree(node_id, max_depth=2)  # -> List[(Node, int)]
 ```
 
-- Topology lives in `graph.links: set[Link]` (`Link` = NamedTuple with `parent_id`, `child_id`).
-- Call `save_vault(graph)` after any structural mutation (link / unlink / delete).
+- Topology lives in `graph.links: set[Link]` (`Link` = NamedTuple with `parent_id`, `child_id`) and child order in `graph._child_order`; mutate only through `link_child` / `unlink_child` / `reorder_child` / `remove_node`.
+- Call `save_vault(graph)` after any structural mutation (link / unlink / reorder / delete).
+- Call `compute_lifecycle(graph)` after changing lifecycle fields.
+- No cycle check on link yet — see `check_graph_for_cycles.py`.
 - Tree methods return `(node, depth)` pairs in DFS pre-order — each node immediately precedes its subtree.
 
 ### Editing flow
 
-`e` opens `StatusModal` (status column) or `EditModal(node, col_key)` (other columns). `EditModal` looks up `FIELDS[col_key]` and renders one widget by `kind`: `text` → `Input`, `select` → `Select`, `textarea` → `TextArea`. On dismiss, `_on_edit_done` does `setattr(node, attr, value)` then `save_node_fields(node)`.
+`e` dispatches on the column key: `pulse` → `UpdateModal`, `target` → `TargetModal`, other `FIELDS` keys → `EditModal(node, col_key)`. `EditModal` looks up `FIELDS[col_key]` and renders one widget by `kind`: `text` → `Input`, `select` → `Select`, `textarea` → `TextArea`. On dismiss, `_on_edit_done` does `setattr(node, attr, value)` then `save_node_fields(node)`.
 
-**To add an editable field:** add one entry to `FIELDS` in `config.py`. Nothing else needs to change.
+**To add a simple editable field:** add one entry to `FIELDS` in `config.py`, plus the matching column in `PfqApp.compose()` and cell in `render_to_table()`.
 
 ---
 
@@ -199,9 +206,11 @@ venv/bin/python screenshot.py   # regenerate screenshots/ SVGs (uses tests/test_
 
 ```
 tests/
-├── test_vault/     # 9-node synthetic vault used by all tests
-├── test_model.py   # NodeGraph loading + traversal
-└── test_app.py     # TUI navigation (async, pytest-asyncio)
+├── test_vault/        # synthetic vault used by test_model / test_app
+├── test_model.py      # NodeGraph loading + traversal + lifecycle
+├── test_app.py        # TUI navigation (async, pytest-asyncio)
+├── test_dates.py      # format_date
+└── test_parse_date.py # parse_date
 ```
 
 **Textual gotcha:** `ListView.clear()` and `ListView.extend()` return awaitables — they must be awaited, or DOM updates are silently deferred.

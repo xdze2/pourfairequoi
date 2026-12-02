@@ -95,6 +95,7 @@ class PfqApp(App):
     BINDINGS = [
         Binding("q", "request_quit", "Quit"),
         Binding("escape", "go_back", "Back", show=False),
+        Binding("h", "go_home", "Home", show=False),
         Binding(
             "not_a_key",
             "noop",

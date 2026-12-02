@@ -44,10 +44,14 @@ It's a terminal app. Your data is plain YAML files — one per task — so it's 
 | `Enter`     | Open the focused node |
 | `Esc` / `h` | Back / Home           |
 | `a`         | Add a child           |
-| `z`         | Link to a parent      |
+| `z`         | Link to a parent / child |
 | `e`         | Edit the focused cell |
 | `d`         | Delete / unlink       |
 | `s`         | Search & jump         |
+| `Shift+arrows` | Reorder / indent / outdent |
+| `y`         | Copy view to clipboard |
+| `F5`        | Git sync              |
+| `F1`        | Help                  |
 | `q`         | Quit                  |
 
 ## More

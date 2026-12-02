@@ -8,6 +8,7 @@ Guidance for Claude Code when working in this repository.
 pip install -e .          # install in editable mode (do this once)
 pfq                       # launch the TUI (default vault: data/)
 pfq /path/to/vault        # open vault at given path (must exist)
+pfq VAULT --export tree   # print the graph as a Rich tree (or --export mermaid → VAULT_mermaid_graph.md)
 venv/bin/pytest           # run tests
 venv/bin/python screenshot.py   # regenerate screenshots/ SVGs (uses tests/test_vault)
 ```
@@ -21,14 +22,15 @@ Three-layer separation: **model → view → render**.
 
 | File | Role |
 |---|---|
-| `pfq/model.py` | `Node` dataclass + `NodeGraph` (graph traversal) |
-| `pfq/disk_io.py` | File I/O: `create_node`, `delete_node_file`, `save_node_fields`, `save_vault` |
-| `pfq/config.py` | `FIELDS`, `STATUS_STYLES`, `STATUS_GLYPHS`, status vocabularies |
+| `pfq/model.py` | `Node` dataclass + `NodeGraph` (graph traversal, search, deletion sets) + `compute_lifecycle()` |
+| `pfq/disk_io.py` | File I/O: `load_vault`, `save_vault`, `create_node`, `delete_node_file`, `save_node_fields` |
+| `pfq/dates.py` | `parse_date()` / `format_date()` — short human dates, logarithmic precision |
+| `pfq/sync.py` | Git sync helpers (`pull`, `commit_and_push`, …) — all return `SyncResult`, never raise |
+| `pfq/config.py` | `FIELDS` (editable columns), `INFERRED_STATE_STYLES` (colors), `STATUS_GLYPHS` |
 | `pfq/view.py` | `ViewRow` dataclass + `build_node_view()` + `build_home_view()` |
 | `pfq/render.py` | `render_to_table()`, `render_to_text()`, Rich text helpers |
-| `pfq/modals.py` | All modal screens: `CreateModal`, `DeleteModal`, `LinkModal`, `StatusModal`, `EditModal` |
-| `pfq/note_panel.py` | `NotePanel` — floating display card for the cursor node's note |
-| `pfq/companion.py` | `CompanionPanel` — HAL-style inner voice widget |
+| `pfq/modals.py` | All modal screens: `HelpModal`, `CreateModal`, `DeleteModal`, `NodePickerModal`, `TargetModal`, `UpdateModal`, `SyncModal`, `EditModal` |
+| `pfq/companion.py` | `CompanionPanel` — HAL-style inner voice widget (placeholder text, toggled with F2) |
 | `pfq/app.py` | `PfqApp` — navigation, actions, lifecycle only |
 | `pfq/__main__.py` | Click CLI entry point |
 
@@ -44,8 +46,16 @@ graph.get_parents_tree(node_id, max_depth=2)   # -> List[(Node, int)]
 graph.get_childrens_tree(node_id, max_depth=2) # -> List[(Node, int)]
 ```
 
-Topology lives in `graph.links: set[Link]` (NamedTuple with `parent_id`, `child_id`).
-Call `save_vault(graph)` from `disk_io` after any structural mutation (link/unlink/delete).
+Topology lives in `graph.links: set[Link]` (NamedTuple with `parent_id`, `child_id`)
+**and** in `graph._child_order: dict[parent_id, list[child_id]]` (child order). Always mutate
+through `link_child` / `unlink_child` / `reorder_child` / `remove_node` so both stay in sync.
+Call `save_vault(graph)` from `disk_io` after any structural mutation (link/unlink/reorder/delete).
+
+After changing lifecycle fields (`closed_at`, `opened_at`, `update_period`, …) call
+`compute_lifecycle(graph)` to refresh the computed `_last_active`, `_last_update`, `_is_active`, `_is_overdue`.
+
+There is **no cycle check** when linking — a cycle silently drops nodes from `compute_lifecycle`.
+`check_graph_for_cycles.py` detects them after the fact.
 
 `node_id` is the 6-char prefix extracted from the filename stem (e.g. `AB0002` from `AB0002_practice_chords.yaml`).
 `target_node` in YAML always stores the full stem (`AB0002_practice_chords`) — the slug is cosmetic and may go stale on rename.
@@ -68,7 +78,10 @@ Each `ViewRow` carries everything the renderer needs — no graph access require
 | `bullet` | `"@"`, `"○"`, `"<"`, or `""` |
 | `index`, `items` | position + peer list for connector calculation |
 | `visible_parent_id` | graph parent shown in the current rendering |
-| `also_labels` | descriptions of other parents (for "also" column) |
+| `also_labels` | descriptions of other parents (rendered as `← …` after the description) |
+| `boundary` | last item in its peer group |
+| `when_label` | text of the `when` column (target date, or closed date + duration) |
+| `pulse_label` | text of the `pulse` column (`!!!` overdue / `!` forgotten / `↻` next check-in) |
 
 `PfqApp` stores `self._last_view: list[ViewRow]` — the rows currently on screen.
 Actions use it to look up visible parents without re-querying the graph:
@@ -93,37 +106,43 @@ Neither function takes a `NodeGraph` argument — all graph-derived data is in `
 
 ## Editing (`modals.py` + `config.py`)
 
-`e` on a cell opens `StatusModal` (for the status column) or `EditModal(node, col_key)` (for others).
+Table columns (key → header): `pulse` → "pulse", `desc` → "description", `target` → "when", `comment` → "mood".
+
+`e` on a cell dispatches on the column key (`action_edit_node`):
+- `pulse` → `UpdateModal(node)` — edits `opened_at` + `update_period`, handled by `_on_update_done`
+- `target` → `TargetModal(node)` — edits `estimated_closing_date`, close (done/discarded) / reopen / fix `closed_at`, handled by `_on_target_done`
+- anything else in `FIELDS` → `EditModal(node, col_key)`, handled by `_on_edit_done`
 
 `EditModal` looks up `FIELDS[col_key]` and renders one widget:
-- `kind: "text"` → `Input`, dismissed on `Enter`
-- `kind: "select"` → `Select`, auto-dismissed on change
-- `kind: "textarea"` → `TextArea`, dismissed on `ctrl+s`
+- `kind: "text"` → `Input`, dismissed on `Enter` (used by `desc` and `comment`)
+- `kind: "select"` → `Select`, auto-dismissed on change (supported, unused today)
+- `kind: "textarea"` → `TextArea`, dismissed on `ctrl+s` (supported, unused today)
 
 After dismiss, `_on_edit_done` calls `setattr(node, attr, value)` then `save_node_fields(node)`.
 
-To add a new editable field: add one entry to `FIELDS` in `config.py`. No changes needed elsewhere.
+To add a new simple editable field (`text` / `select` / `textarea`): add one entry to `FIELDS`
+in `config.py` **and** a column with the same key in `PfqApp.compose()` + a cell in `render_to_table()`.
 
-## Note panel (`note_panel.py`)
+## Linking (`z` key — `NodePickerModal`)
 
-`NotePanel` is a display-only widget docked top-right (layer: overlay). It shows the `note` field of whichever node the table cursor is on. It is hidden when the cursor node has no note.
-
-Updated via `_update_note_panel()` in `app.py`, called from `on_data_table_cell_highlighted` and after `_on_edit_done`.
-
-The `note` column in the table shows a `✎` icon when a node has a note. Editing is done via `e` on the note column — same modal flow as other fields, using `kind: "textarea"`.
-
-## Linking (`z` key — `LinkModal`)
-
-`z` opens `LinkModal(focused_node_id, graph)`. Fuzzy search via `graph.search_nodes(query)`.
-On confirm, `_on_link_parent_done` calls `graph.link_child(parent_id, child_id, position)` + `save_vault(graph)`.
+`z` opens `NodePickerModal(graph, allow_create=True, exclude_id=…, show_direction=True)`.
+Fuzzy search via `graph.search_nodes(query)`; Tab toggles the direction (link as parent or as child);
+a new node can be created from the query. `_on_link_done` calls `graph.link_child(...)` + `save_vault(graph)`.
+`s` (jump) reuses the same modal without create/direction.
 
 ## Tests
 
 ```
 tests/
-├── test_vault/        # 9-node synthetic vault used by all tests
-├── test_model.py      # NodeGraph loading + traversal
-└── test_app.py        # TUI navigation (async, pytest-asyncio)
+├── test_vault/        # synthetic vault used by test_model / test_app (see note below)
+├── test_model.py      # NodeGraph loading + traversal + lifecycle
+├── test_app.py        # TUI navigation (async, pytest-asyncio)
+├── test_dates.py      # format_date
+└── test_parse_date.py # parse_date
 ```
+
+`tests/test_vault/` currently holds only 9 tracked nodes, while `test_model.py` / `test_app.py`
+expect 33 (roots `AA0001`, `CA0001`, `DA0001`, `EA0001`, `FA0001`): the extra files were hidden by
+the `*vault*` rule in `.gitignore` (now re-included with `!tests/test_vault`) and never committed.
 
 **Important Textual gotcha:** `ListView.clear()` and `ListView.extend()` return awaitables — must be awaited or DOM updates are silently deferred (was the first UI bug).

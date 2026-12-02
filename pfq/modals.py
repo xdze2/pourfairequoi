@@ -33,9 +33,10 @@ _HELP_BINDINGS = [
         [
             ("a", "Append node (child or sibling)"),
             ("e", "Edit focused cell"),
-            ("z", "Link to parent"),
+            ("z", "Link to parent / child (Tab)"),
             ("d", "Delete / unlink"),
             ("Shift+↑ / ↓", "Reorder sibling"),
+            ("Shift+→ / ←", "Indent / outdent"),
         ],
     ),
     (
