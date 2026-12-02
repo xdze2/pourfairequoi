@@ -1,0 +1,6 @@
+description: Run twice a week
+opened_at: '2026-02-15'
+update_period: 7
+how:
+- target_node: DC0001_buy_running_shoes
+- target_node: DC0002_plan_a_5k_route

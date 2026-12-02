@@ -1,0 +1,5 @@
+description: Send invitations
+opened_at: '2026-04-01'
+estimated_closing_date: '2026-04-15'
+how:
+- target_node: EC0002_collect_addresses

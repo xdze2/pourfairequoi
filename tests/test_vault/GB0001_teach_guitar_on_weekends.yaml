@@ -1,0 +1,4 @@
+description: Teach guitar on weekends
+opened_at: '2026-04-01'
+how:
+- target_node: GC0001_find_a_first_student

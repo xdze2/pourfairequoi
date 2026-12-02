@@ -1,0 +1,6 @@
+description: Renew car insurance
+opened_at: '2026-03-15'
+estimated_closing_date: '2026-04-30'
+how:
+- target_node: FC0001_compare_quotes
+- target_node: FC0002_find_last_year_contract

@@ -1,0 +1,4 @@
+description: Go to the city
+opened_at: '2026-04-05'
+how:
+- target_node: ZZ0003_check_train_times

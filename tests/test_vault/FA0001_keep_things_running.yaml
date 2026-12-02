@@ -1,0 +1,6 @@
+description: Keep things running
+opened_at: '2026-01-01'
+how:
+- target_node: BA0001_fix_bike
+- target_node: FB0002_renew_car_insurance
+- target_node: FB0003_do_the_taxes

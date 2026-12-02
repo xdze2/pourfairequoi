@@ -1,0 +1,5 @@
+description: Stretch every morning
+opened_at: '2026-03-01'
+update_period: 14
+how:
+- target_node: DC0003_find_a_stretching_video

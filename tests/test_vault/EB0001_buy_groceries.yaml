@@ -1,0 +1,4 @@
+description: Buy groceries
+opened_at: '2026-04-05'
+how:
+- target_node: ZZ0001_go_to_shop

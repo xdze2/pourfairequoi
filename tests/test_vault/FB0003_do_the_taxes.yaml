@@ -1,0 +1,5 @@
+description: Do the taxes
+opened_at: '2026-04-01'
+estimated_closing_date: '2026-05-31'
+how:
+- target_node: FC0003_gather_pay_slips

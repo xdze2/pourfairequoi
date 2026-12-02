@@ -134,15 +134,15 @@ a new node can be created from the query. `_on_link_done` calls `graph.link_chil
 
 ```
 tests/
-├── test_vault/        # synthetic vault used by test_model / test_app (see note below)
+├── test_vault/        # 33-node synthetic vault used by test_model / test_app (see note below)
 ├── test_model.py      # NodeGraph loading + traversal + lifecycle
 ├── test_app.py        # TUI navigation (async, pytest-asyncio)
 ├── test_dates.py      # format_date
 └── test_parse_date.py # parse_date
 ```
 
-`tests/test_vault/` currently holds only 9 tracked nodes, while `test_model.py` / `test_app.py`
-expect 33 (roots `AA0001`, `CA0001`, `DA0001`, `EA0001`, `FA0001`): the extra files were hidden by
-the `*vault*` rule in `.gitignore` (now re-included with `!tests/test_vault`) and never committed.
+`tests/test_vault/` is a 33-node synthetic vault (roots `AA0001`, `CA0001`, `DA0001`, `EA0001`, `FA0001`).
+Many tests assert its exact topology and dates (`TODAY = 2026-04-23` in `test_model.py`): run the full
+suite after editing it. It is re-included in `.gitignore` (`!tests/test_vault`) despite the `*vault*` rule.
 
 **Important Textual gotcha:** `ListView.clear()` and `ListView.extend()` return awaitables — must be awaited or DOM updates are silently deferred (was the first UI bug).

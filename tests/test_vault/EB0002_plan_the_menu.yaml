@@ -1,0 +1,7 @@
+description: Plan the menu
+opened_at: '2026-04-01'
+comment: 'Vegetarian option needed.
+
+  One guest is allergic to nuts.'
+how:
+- target_node: EC0001_try_the_dessert_recipe

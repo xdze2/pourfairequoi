@@ -1,0 +1,7 @@
+description: Get fit
+opened_at: '2026-02-01'
+update_period: 30
+how:
+- target_node: DB0001_run_twice_a_week
+- target_node: DB0002_stretch_every_morning
+- target_node: DB0003_sign_up_for_a_10k_race

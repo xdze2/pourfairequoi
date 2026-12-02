@@ -1,0 +1,7 @@
+description: Host a dinner party
+opened_at: '2026-04-01'
+estimated_closing_date: '2026-05-09'
+how:
+- target_node: EB0001_buy_groceries
+- target_node: EB0002_plan_the_menu
+- target_node: EB0003_send_invitations
