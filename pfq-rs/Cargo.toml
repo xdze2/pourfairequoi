@@ -1,0 +1,20 @@
+[package]
+name = "pfq-rs"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+chrono = "0.4.45"
+loro = "1.19"
+ratatui = "0.30"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+# keep debug builds small: line tables only, dependencies without debug info
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

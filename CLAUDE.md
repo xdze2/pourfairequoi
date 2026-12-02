@@ -11,7 +11,12 @@ pfq /path/to/vault        # open vault at given path (must exist)
 pfq VAULT --export tree   # print the graph as a Rich tree (or --export mermaid → VAULT_mermaid_graph.md)
 venv/bin/pytest           # run tests
 venv/bin/python screenshot.py   # regenerate screenshots/ SVGs (uses tests/test_vault)
+cd pfq-rs && cargo test         # Rust TUI on a single Loro file (needs rustup, ~/.cargo/bin on PATH)
+cd web_demo && npm test         # web demo model (same Loro file format)
 ```
+
+`pfq-rs/` (Rust, ratatui) and `web_demo/` (JS) are the Loro-based direction described in
+`backlog/futur/web_version_and_sync.md`; the rest of this file is about the Python app.
 
 ## Architecture
 
