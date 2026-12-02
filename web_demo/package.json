@@ -1,0 +1,13 @@
+{
+  "name": "pfq-web-demo",
+  "private": true,
+  "type": "module",
+  "description": "pfq web demo: TUI-styled page on a single Loro (CRDT) document",
+  "scripts": {
+    "test": "node test.mjs",
+    "serve": "python3 -m http.server 8765"
+  },
+  "dependencies": {
+    "loro-crdt": "^1.19.1"
+  }
+}
